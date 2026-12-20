@@ -41,8 +41,18 @@ sealed interface QueryProductsResult {
     /** Connection isn't established. Reconnect and retry. */
     data object NotConnected : QueryProductsResult
 
-    /** Transient store error. Every platform error code collapses to here. */
-    data class Failed(val message: String) : QueryProductsResult
+    data class Failed(
+        val message: String,
+        val category: CatalogError = CatalogError.Temporary,
+        val code: Int? = null,
+    ) : QueryProductsResult
+}
+
+enum class CatalogError {
+    Temporary,
+    Unsupported,
+    MissingProduct,
+    Configuration,
 }
 
 /** Outcome of [BillingClient.queryOwnedSkus]. */
@@ -76,6 +86,10 @@ sealed interface PurchaseResult {
      * buy before the silent restore landed.
      */
     data class AlreadyOwned(val purchase: PurchaseRecord) : PurchaseResult
+
+    data object CheckOwnership : PurchaseResult
+
+    data class CatalogUnavailable(val failure: QueryProductsResult.Failed) : PurchaseResult
 
     data class Failed(val reason: String) : PurchaseResult
 

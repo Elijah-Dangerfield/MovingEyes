@@ -16,6 +16,7 @@ import com.dangerfield.movingeyes.libraries.navigation.serializableType
 import me.tatarka.inject.annotations.Inject
 import movingeyes.libraries.resources.generated.resources.Res
 import movingeyes.libraries.resources.generated.resources.paywall_nothing_to_restore
+import movingeyes.libraries.resources.generated.resources.paywall_price_unavailable
 import movingeyes.libraries.resources.generated.resources.paywall_restored
 import movingeyes.libraries.resources.generated.resources.paywall_store_unavailable
 import movingeyes.libraries.resources.generated.resources.paywall_failed_title
@@ -52,12 +53,13 @@ class PaywallFeatureEntryPoint(
             val paywallViewModel = viewModel { viewModelFactory() }
             val state by paywallViewModel.stateFlow.collectAsStateWithLifecycle()
 
+            val buyAction = if (state.product == null) PaywallAction.CheckPrice else PaywallAction.Purchase
             PaywallScreen(
                 product = state.product,
                 isPurchasing = state.isWorking,
                 isUnlocked = state.isUnlocked,
                 message = state.outcomeMessage(),
-                onPurchase = { paywallViewModel.takeAction(PaywallAction.Purchase) },
+                onPurchase = { paywallViewModel.takeAction(buyAction) },
                 onRestore = { paywallViewModel.takeAction(PaywallAction.Restore) },
                 onClose = router::goBack,
             )
@@ -97,6 +99,7 @@ private fun PaywallViewState.outcomeMessage(): String? = when {
         stringResource(Res.string.paywall_nothing_to_restore)
     restoreOutcome is RestoreOutcome.StoreUnavailable ->
         stringResource(Res.string.paywall_store_unavailable)
+    product == null && !isWorking -> stringResource(Res.string.paywall_price_unavailable)
     else -> null
 }
 

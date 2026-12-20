@@ -1,10 +1,13 @@
 package com.dangerfield.movingeyes.features.paywall.impl
 
+import androidx.lifecycle.viewModelScope
 import com.dangerfield.movingeyes.libraries.billing.BillingProduct
 import com.dangerfield.movingeyes.libraries.billing.Entitlements
 import com.dangerfield.movingeyes.libraries.billing.PurchaseOutcome
 import com.dangerfield.movingeyes.libraries.billing.RestoreOutcome
 import com.dangerfield.movingeyes.libraries.flowroutines.SEAViewModel
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import me.tatarka.inject.annotations.Inject
 
 @Inject
@@ -15,18 +18,36 @@ class PaywallViewModel(
 ) {
 
     init {
-        takeAction(PaywallAction.Observe)
+        entitlements.product
+            .onEach { takeAction(PaywallAction.ProductChanged(it)) }
+            .launchIn(viewModelScope)
     }
 
     override suspend fun handleAction(action: PaywallAction) {
         when (action) {
-            PaywallAction.Observe -> {
-                action.updateState { it.copy(product = entitlements.product.value) }
+            is PaywallAction.ProductChanged -> {
+                action.updateState { it.copy(product = action.product) }
+            }
+
+            PaywallAction.CheckPrice -> {
+                action.updateState { it.copy(isWorking = true, restoreOutcome = null) }
+                entitlements.refresh()
+                action.updateState {
+                    it.copy(
+                        isWorking = false,
+                        product = entitlements.product.value,
+                        isUnlocked = entitlements.isUnlocked.value,
+                    )
+                }
             }
 
             PaywallAction.Purchase -> {
-                action.updateState { it.copy(isWorking = true, message = null) }
-                val outcome = entitlements.purchase()
+                action.updateState { it.copy(isWorking = true, restoreOutcome = null) }
+                val outcome = when {
+                    entitlements.isUnlocked.value -> PurchaseOutcome.Unlocked
+                    entitlements.product.value == null -> PurchaseOutcome.StoreUnavailable
+                    else -> entitlements.purchase()
+                }
                 action.updateState { it.copy(isWorking = false, outcome = outcome) }
 
                 if (outcome is PurchaseOutcome.Unlocked) {
@@ -42,7 +63,7 @@ class PaywallViewModel(
             }
 
             PaywallAction.Restore -> {
-                action.updateState { it.copy(isWorking = true, message = null) }
+                action.updateState { it.copy(isWorking = true, restoreOutcome = null) }
                 val outcome = entitlements.restore()
                 action.updateState { it.copy(isWorking = false, restoreOutcome = outcome) }
 
@@ -59,14 +80,11 @@ data class PaywallViewState(
     val product: BillingProduct? = null,
     val isWorking: Boolean = false,
 
-    /** Drives the receipt. Set from the outcome rather than read from
-     *  Entitlements, so the screen only celebrates a purchase made *here*. */
     val isUnlocked: Boolean = false,
 
     /** Cancelling shows nothing at all; only failures and restores speak. */
     val outcome: PurchaseOutcome? = null,
     val restoreOutcome: RestoreOutcome? = null,
-    val message: String? = null,
 )
 
 sealed interface PaywallEvent {
@@ -74,7 +92,8 @@ sealed interface PaywallEvent {
 }
 
 sealed interface PaywallAction {
-    data object Observe : PaywallAction
+    data class ProductChanged(val product: BillingProduct?) : PaywallAction
+    data object CheckPrice : PaywallAction
     data object Purchase : PaywallAction
     data object Restore : PaywallAction
 

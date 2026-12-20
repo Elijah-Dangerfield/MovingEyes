@@ -11,13 +11,15 @@ import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
+import com.android.billingclient.api.QueryProductDetailsResult
 import com.android.billingclient.api.QueryPurchasesParams
+import com.android.billingclient.api.UnfetchedProduct
 import com.android.billingclient.api.acknowledgePurchase
-import com.android.billingclient.api.queryProductDetails
 import com.android.billingclient.api.queryPurchasesAsync
 import com.dangerfield.movingeyes.libraries.billing.BillingClient
 import com.dangerfield.movingeyes.libraries.billing.BillingPlatform
 import com.dangerfield.movingeyes.libraries.billing.BillingProduct
+import com.dangerfield.movingeyes.libraries.billing.CatalogError
 import com.dangerfield.movingeyes.libraries.billing.ConnectionState
 import com.dangerfield.movingeyes.libraries.billing.PurchaseRecord
 import com.dangerfield.movingeyes.libraries.billing.PurchaseResult
@@ -61,11 +63,13 @@ internal class RealPlayBillingClient(
     private val _connectionState = MutableStateFlow(ConnectionState.Disconnected)
     override val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
 
+    private val connectionMutex = Mutex()
     private val purchaseMutex = Mutex()
-    private var pendingPurchase: CompletableDeferred<PurchaseResult>? = null
+    @Volatile
+    private var pendingPurchase: CompletableDeferred<Pair<BillingResult, List<Purchase>?>>? = null
 
     private val purchasesListener = PurchasesUpdatedListener { result, purchases ->
-        pendingPurchase?.complete(result.toPurchaseResult(purchases))
+        pendingPurchase?.complete(result to purchases)
     }
 
     private val billing: PlayBilling by lazy {
@@ -77,7 +81,7 @@ internal class RealPlayBillingClient(
             .build()
     }
 
-    override suspend fun connect(): ConnectionState {
+    override suspend fun connect(): ConnectionState = connectionMutex.withLock {
         if (_connectionState.value == ConnectionState.Connected && billing.isReady) {
             return ConnectionState.Connected
         }
@@ -103,65 +107,84 @@ internal class RealPlayBillingClient(
             }
         }
         _connectionState.value = state
-        return state
+        state
     }
 
     override suspend fun queryProducts(skus: Set<String>): QueryProductsResult {
         if (!billing.isReady) return QueryProductsResult.NotConnected
         if (skus.isEmpty()) return QueryProductsResult.Success(emptyMap())
 
-        return Catching {
-            withContext(dispatchers.io) { billing.queryProductDetails(productDetailsParams(skus)) }
-        }.fold(
-            onSuccess = { result ->
-                if (result.billingResult.responseCode != PlayBilling.BillingResponseCode.OK) {
-                    QueryProductsResult.Failed(result.billingResult.debugMessage)
-                } else {
-                    QueryProductsResult.Success(
-                        result.productDetailsList.orEmpty()
-                            .mapNotNull { it.toBillingProduct() }
-                            .associateBy { it.sku },
-                    )
+        val details = queryDetails(skus) { return it }
+        return QueryProductsResult.Success(details.mapNotNull { it.toBillingProduct() }.associateBy { it.sku })
+    }
+
+    private suspend inline fun queryDetails(
+        skus: Set<String>,
+        failed: (QueryProductsResult.Failed) -> Nothing,
+    ): List<ProductDetails> {
+        val (result, catalog) = Catching {
+            suspendCancellableCoroutine<Pair<BillingResult, QueryProductDetailsResult>> { cont ->
+                billing.queryProductDetailsAsync(productDetailsParams(skus)) { response, products ->
+                    cont.resume(response to products)
                 }
-            },
-            onFailure = { QueryProductsResult.Failed(it.message ?: "queryProducts failed") },
-        )
+            }
+        }.getOrElse { failed(QueryProductsResult.Failed(it.message ?: "Play product lookup failed")) }
+        if (result.responseCode != PlayBilling.BillingResponseCode.OK) failed(result.catalogFailure())
+        val products = catalog.productDetailsList.filter {
+            it.productId in skus && it.oneTimePurchaseOfferDetails?.formattedPrice?.isNotBlank() == true
+        }
+        if (products.isEmpty()) {
+            val status = catalog.unfetchedProductList.firstOrNull { it.productId in skus }?.statusCode
+            val category = when (status) {
+                UnfetchedProduct.StatusCode.UNKNOWN -> CatalogError.Temporary
+                UnfetchedProduct.StatusCode.INVALID_PRODUCT_ID_FORMAT -> CatalogError.Configuration
+                else -> CatalogError.MissingProduct
+            }
+            failed(QueryProductsResult.Failed("Play returned no matching one-time offer", category, status))
+        }
+        return products
+    }
+
+    private fun BillingResult.catalogFailure(): QueryProductsResult.Failed {
+        val category = when (responseCode) {
+            PlayBilling.BillingResponseCode.FEATURE_NOT_SUPPORTED,
+            PlayBilling.BillingResponseCode.BILLING_UNAVAILABLE -> CatalogError.Unsupported
+            PlayBilling.BillingResponseCode.ITEM_UNAVAILABLE -> CatalogError.MissingProduct
+            PlayBilling.BillingResponseCode.DEVELOPER_ERROR -> CatalogError.Configuration
+            else -> CatalogError.Temporary
+        }
+        return QueryProductsResult.Failed(debugMessage, category, responseCode)
     }
 
     override suspend fun purchase(sku: String): PurchaseResult = purchaseMutex.withLock {
         if (!billing.isReady) return PurchaseResult.NotConnected
-        val activity = activityProvider.currentActivity()
-            ?: return PurchaseResult.Failed("No foreground Activity for the purchase flow")
-
-        val details = Catching {
-            withContext(dispatchers.io) { billing.queryProductDetails(productDetailsParams(setOf(sku))) }
-        }.getOrNull()?.productDetailsList?.firstOrNull()
-        // Almost always means the app isn't on a Play track yet. That's the
-        // whole reason `billing.realPurchasesEnabled` defaults off on debug.
-            ?: return PurchaseResult.Failed("Play doesn't know $sku — is the app published to a track?")
-
-        val deferred = CompletableDeferred<PurchaseResult>()
-        pendingPurchase = deferred
-
-        val flowParams = BillingFlowParams.newBuilder()
-            .setProductDetailsParamsList(
-                listOf(
-                    BillingFlowParams.ProductDetailsParams.newBuilder()
-                        .setProductDetails(details)
-                        .build(),
-                ),
-            )
-            .build()
-
-        val launch = withContext(dispatchers.main) {
-            billing.launchBillingFlow(activity, flowParams)
-        }
-        if (launch.responseCode != PlayBilling.BillingResponseCode.OK) {
+        val details = queryDetails(setOf(sku)) { return PurchaseResult.CatalogUnavailable(it) }.first()
+        val deferred = CompletableDeferred<Pair<BillingResult, List<Purchase>?>>()
+        try {
+            val launch = Catching {
+                withContext(dispatchers.main) {
+                    val activity = activityProvider.currentActivity()
+                    if (activity == null || activity.isFinishing || activity.isDestroyed) return@withContext null
+                    val product = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details)
+                    details.oneTimePurchaseOfferDetails?.offerToken?.takeIf { it.isNotBlank() }?.let {
+                        product.setOfferToken(it)
+                    }
+                    val params = BillingFlowParams.newBuilder()
+                        .setProductDetailsParamsList(listOf(product.build()))
+                        .build()
+                    pendingPurchase = deferred
+                    billing.launchBillingFlow(activity, params)
+                }
+            }.getOrElse { return PurchaseResult.Failed(it.message ?: "Play checkout did not open") }
+                ?: return PurchaseResult.NotConnected
+            if (launch.responseCode != PlayBilling.BillingResponseCode.OK) {
+                return launch.toPurchaseResult(sku, purchases = null)
+            }
+            val (response, purchases) = deferred.await()
+            response.toPurchaseResult(sku, purchases)
+        } finally {
             pendingPurchase = null
-            return launch.toPurchaseResult(purchases = null)
         }
-
-        return deferred.await().also { pendingPurchase = null }
     }
 
     override suspend fun queryOwnedSkus(): QueryOwnedResult {
@@ -215,12 +238,12 @@ internal class RealPlayBillingClient(
             )
             .build()
 
-    private fun BillingResult.toPurchaseResult(purchases: List<Purchase>?): PurchaseResult =
+    private fun BillingResult.toPurchaseResult(sku: String, purchases: List<Purchase>?): PurchaseResult =
         when (responseCode) {
             PlayBilling.BillingResponseCode.OK -> {
                 val record = purchases
-                    ?.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED }
-                    ?.toRecords()?.firstOrNull()
+                    ?.firstOrNull { sku in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }
+                    ?.toRecords()?.firstOrNull { it.sku == sku }
                 when {
                     record != null -> PurchaseResult.Success(record)
 
@@ -233,7 +256,7 @@ internal class RealPlayBillingClient(
                     // The client opts into these at construction with
                     // enablePendingPurchases, so receiving one is a state we
                     // asked for rather than a surprise.
-                    purchases?.any { it.purchaseState == Purchase.PurchaseState.PENDING } == true -> {
+                    purchases?.any { sku in it.products && it.purchaseState == Purchase.PurchaseState.PENDING } == true -> {
                         logger.i { "Purchase pending: the store is waiting on payment" }
                         PurchaseResult.Pending
                     }
@@ -255,23 +278,17 @@ internal class RealPlayBillingClient(
 
             PlayBilling.BillingResponseCode.USER_CANCELED -> PurchaseResult.UserCancelled
 
-            // Not a failure — the caller grants on it. Play sends no receipt
-            // with this code, so fall back to a fresh owned-query rather than
-            // inventing a record.
-            PlayBilling.BillingResponseCode.ITEM_ALREADY_OWNED -> {
-                val record = purchases?.firstOrNull()?.toRecords()?.firstOrNull()
-                if (record != null) {
-                    PurchaseResult.AlreadyOwned(record)
-                } else {
-                    PurchaseResult.Failed("Already owned; re-query to pick it up")
-                }
-            }
+            PlayBilling.BillingResponseCode.ITEM_ALREADY_OWNED -> PurchaseResult.CheckOwnership
 
+            PlayBilling.BillingResponseCode.FEATURE_NOT_SUPPORTED,
+            PlayBilling.BillingResponseCode.BILLING_UNAVAILABLE,
+            PlayBilling.BillingResponseCode.ITEM_UNAVAILABLE,
+            PlayBilling.BillingResponseCode.NETWORK_ERROR,
             PlayBilling.BillingResponseCode.SERVICE_DISCONNECTED,
             PlayBilling.BillingResponseCode.SERVICE_UNAVAILABLE,
-            -> PurchaseResult.NotConnected
+            -> PurchaseResult.CatalogUnavailable(catalogFailure())
 
-            else -> PurchaseResult.Failed(debugMessage.ifBlank { "Purchase failed (code $responseCode)" })
+            else -> PurchaseResult.Failed("Play response $responseCode: $debugMessage")
         }
 
     /** One Play purchase can cover several products, hence a list. */

@@ -26,5 +26,9 @@ kotlin {
             implementation(compose.ui)
             implementation(compose.components.resources)
         }
+
+        commonTest.dependencies {
+            implementation(projects.libraries.flowroutines.testing)
+        }
     }
 }

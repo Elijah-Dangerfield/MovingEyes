@@ -2,6 +2,7 @@ package com.dangerfield.movingeyes.libraries.billing.impl
 
 import com.dangerfield.movingeyes.libraries.billing.BillingClient
 import com.dangerfield.movingeyes.libraries.billing.BillingProduct
+import com.dangerfield.movingeyes.libraries.billing.CatalogError
 import com.dangerfield.movingeyes.libraries.billing.ConnectionState
 import com.dangerfield.movingeyes.libraries.billing.Entitlements
 import com.dangerfield.movingeyes.libraries.billing.MovingEyesProduct
@@ -63,6 +64,8 @@ class EntitlementsImpl(
 
     private val _product = MutableStateFlow<BillingProduct?>(null)
     override val product: StateFlow<BillingProduct?> = _product.asStateFlow()
+
+    private var reportedCatalogError: QueryProductsResult.Failed? = null
 
     init {
         appScope.launch {
@@ -127,6 +130,7 @@ class EntitlementsImpl(
 
     override suspend fun refresh() {
         if (billingClient.connect() != ConnectionState.Connected) {
+            _product.value = null
             logger.d { "Store unreachable; keeping the cached entitlement" }
             return
         }
@@ -134,16 +138,16 @@ class EntitlementsImpl(
         when (val products = billingClient.queryProducts(MovingEyesProduct.All)) {
             is QueryProductsResult.Success -> {
                 val product = products.products[MovingEyesProduct.UnlockEverything]
-                _product.value = product
-                if (product == null) reportUnsellable("store returned no matching product")
+                if (product == null) {
+                    catalogUnavailable(QueryProductsResult.Failed("No matching product", CatalogError.MissingProduct))
+                } else {
+                    reportedCatalogError = null
+                    _product.value = product
+                }
             }
 
-            // Error, not debug. Both of these mean nobody on this build can buy
-            // anything, and the old debug level meant Sentry never saw it: an
-            // App Store reviewer hit exactly this, we shipped it, and the first
-            // we knew was the rejection email.
-            is QueryProductsResult.Failed -> reportUnsellable(products.message)
-            QueryProductsResult.NotConnected -> Unit
+            is QueryProductsResult.Failed -> catalogUnavailable(products)
+            QueryProductsResult.NotConnected -> _product.value = null
         }
 
         val suppressed = Catching { appCache.get().ignoreStoreGrants }.getOrDefault(false)
@@ -172,26 +176,26 @@ class EntitlementsImpl(
         }
     }
 
-    /**
-     * The paywall is up and the buy button cannot work. Reported at error level
-     * so it becomes a Sentry event, and as an analytics event so the rate is
-     * visible on a board rather than one issue at a time.
-     *
-     * Once per process. [refresh] runs on every foreground, and a store that is
-     * unhappy stays unhappy, so reporting each time would turn one broken build
-     * into thousands of identical events and teach everyone to ignore them.
-     */
-    private fun reportUnsellable(reason: String?) {
-        if (hasReportedUnsellable) return
-        hasReportedUnsellable = true
-        logger.e { "Nothing to sell: ${reason ?: "unknown"}. The paywall cannot complete a purchase." }
-        logger.logEvent("purchase_unavailable", "reason" to (reason ?: "unknown"))
+    private fun catalogUnavailable(failure: QueryProductsResult.Failed) {
+        _product.value = null
+        if (reportedCatalogError == failure) return
+        reportedCatalogError = failure
+        val reason = "Catalog ${failure.category} (code=${failure.code}): ${failure.message}"
+        when (failure.category) {
+            CatalogError.MissingProduct, CatalogError.Configuration -> logger.e { reason }
+            CatalogError.Unsupported, CatalogError.Temporary -> logger.w { reason }
+        }
+        logger.logEvent(
+            "purchase_unavailable",
+            "reason" to failure.message,
+            "category" to failure.category.name,
+            "code" to failure.code,
+        )
     }
-
-    private var hasReportedUnsellable = false
 
     override suspend fun purchase(): PurchaseOutcome {
         if (billingClient.connect() != ConnectionState.Connected) {
+            _product.value = null
             return PurchaseOutcome.StoreUnavailable
         }
 
@@ -212,7 +216,24 @@ class EntitlementsImpl(
             }
 
             PurchaseResult.UserCancelled -> PurchaseOutcome.Cancelled
-            PurchaseResult.NotConnected -> PurchaseOutcome.StoreUnavailable
+            PurchaseResult.CheckOwnership -> {
+                val owned = billingClient.queryOwnedSkus() as? QueryOwnedResult.Success
+                val paid = owned?.purchases?.firstOrNull { it.sku == MovingEyesProduct.UnlockEverything }
+                    ?: return PurchaseOutcome.StoreUnavailable
+                acknowledgeIfNeeded(paid)
+                grant(source = "already_owned")
+                PurchaseOutcome.Unlocked
+            }
+
+            is PurchaseResult.CatalogUnavailable -> {
+                catalogUnavailable(result.failure)
+                PurchaseOutcome.StoreUnavailable
+            }
+
+            PurchaseResult.NotConnected -> {
+                _product.value = null
+                PurchaseOutcome.StoreUnavailable
+            }
 
             // Ordered, not yet paid for. Tracked as its own event rather than
             // a failure: a deferred payment is a normal thing to choose, and
