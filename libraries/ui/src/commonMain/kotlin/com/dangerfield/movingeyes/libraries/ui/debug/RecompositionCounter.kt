@@ -1,6 +1,7 @@
 package com.dangerfield.movingeyes.libraries.ui.debug
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import com.dangerfield.movingeyes.libraries.core.logging.KLog
@@ -8,11 +9,7 @@ import kotlin.time.TimeSource
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/**
- * Lightweight utility to keep an eye on how often a composable recomposes.
- * Emits periodic debug logs and raises an error log when recompositions
- * pile up inside a short window ("rapid recompositions").
- */
+@NonRestartableComposable
 @Composable
 fun RecompositionCounter(
     /** Label appended to the log tag so you can trace which composable is being tracked. */
@@ -23,7 +20,6 @@ fun RecompositionCounter(
     rapidRecompositionThreshold: Int = 40,
     /** Rolling window used to evaluate the [rapidRecompositionThreshold]. */
     rapidRecompositionWindow: Duration = 2.seconds,
-    /** Cooldown between successive rapid-recomposition error logs to avoid log spam. */
     rapidLogCooldown: Duration = 5.seconds,
     /** Optional hook invoked every time a recomposition is observed. */
     onRecompose: (count: Long) -> Unit = {},
@@ -50,21 +46,22 @@ fun RecompositionCounter(
     }
 }
 
-private class RecompositionTracker(
+internal class RecompositionTracker(
     tag: String,
     private val logEvery: Int,
     private val rapidThreshold: Int,
     private val rapidWindowMillis: Long,
     private val rapidCooldownMillis: Long,
+    timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     private val logger = KLog.withTag("Recompose/$tag")
     private var totalCount: Long = 0
     private val timestamps = ArrayDeque<Long>()
-    private var lastRapidLoggedAt: Long = 0
+    private var lastRapidAt: Long? = null
 
     // Monotonic, so a clock adjustment mid-session can't make the window
     // look like it spans hours (or negative time).
-    private val startMark = TimeSource.Monotonic.markNow()
+    private val startMark = timeSource.markNow()
 
     private fun elapsedMillis(): Long = startMark.elapsedNow().inWholeMilliseconds
 
@@ -78,25 +75,27 @@ private class RecompositionTracker(
             logger.d { "Recomposed $totalCount times" }
         }
 
-        if (rapidWindowMillis <= 0L) return
+        if (totalCount == 1L || rapidWindowMillis <= 0L) return
 
         val now = elapsedMillis()
         timestamps.addLast(now)
         prune(now)
 
-        if (timestamps.size >= rapidThreshold && shouldLogRapid(now)) {
-            lastRapidLoggedAt = now
-            logger.e {
-                "Rapid recompositions detected: ${timestamps.size} in ${rapidWindowMillis}ms (threshold=$rapidThreshold, total=$totalCount)"
-            }
-            onRapidRecomposition(
-                RapidRecompositionInfo(
-                    countInWindow = timestamps.size,
-                    totalCount = totalCount,
-                    windowMillis = rapidWindowMillis
-                )
-            )
+        if (timestamps.size < rapidThreshold) return
+        val previous = lastRapidAt
+        lastRapidAt = now
+        if (previous != null && now - previous < rapidCooldownMillis) return
+
+        logger.w {
+            "Rapid recompositions: ${timestamps.size} in ${rapidWindowMillis}ms (threshold=$rapidThreshold, total=$totalCount)"
         }
+        onRapidRecomposition(
+            RapidRecompositionInfo(
+                countInWindow = timestamps.size,
+                totalCount = totalCount,
+                windowMillis = rapidWindowMillis
+            )
+        )
     }
 
     private fun prune(now: Long) {
@@ -104,12 +103,6 @@ private class RecompositionTracker(
         while (timestamps.isNotEmpty() && timestamps.first() < windowStart) {
             timestamps.removeFirst()
         }
-    }
-
-    private fun shouldLogRapid(now: Long): Boolean {
-        if (rapidCooldownMillis <= 0L) return true
-        val elapsed = now - lastRapidLoggedAt
-        return elapsed >= rapidCooldownMillis
     }
 }
 
