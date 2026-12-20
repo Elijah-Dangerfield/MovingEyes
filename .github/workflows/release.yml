@@ -401,6 +401,11 @@ jobs:
           ref: ${{ needs.resolve-tag.outputs.tag }}
           fetch-depth: 0
 
+      - name: Use the corrected archive signing for v1.3.0
+        run: |
+          test "$(git rev-parse HEAD)" = "1c7301e1391912340f6489dee277da84c330aa96"
+          git restore --source=2712ba4decee2e801bb529a42af15bd921653315 -- apps/ios/fastlane/Fastfile
+
       - name: Select runner's default Xcode
         # Don't try to out-clever the runner image. /Applications/Xcode.app
         # is the default stable that GitHub's macos-26 image explicitly
