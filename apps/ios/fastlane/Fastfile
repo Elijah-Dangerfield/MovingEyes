@@ -95,11 +95,7 @@ def build_and_upload(distribute_external:, submit_to_app_store:)
     )
     File.delete(p12_path) if File.exist?(p12_path)
   elsif ENV["CI"]
-    UI.important(
-      "APPLE_DIST_CERT_P12_BASE64 is not set — Xcode will create a new " \
-      "Apple Distribution cert on this run. Eventually hits the team cap. " \
-      "See docs/release-automation.md → Apple signing."
-    )
+    UI.user_error!("CI needs the Apple Distribution certificate. See docs/release-automation.md.")
   end
 
   api_key = app_store_connect_api_key(
@@ -111,19 +107,6 @@ def build_and_upload(distribute_external:, submit_to_app_store:)
     in_house: false,
   )
 
-  # Write .p8 to a temp file so xcodebuild's -authenticationKeyPath can read it.
-  # Without this, -allowProvisioningUpdates can't talk to App Store Connect and
-  # signing fails with "No Accounts" / "No profiles found".
-  asc_key_path = File.join(Dir.tmpdir, "AuthKey_#{key_id}.p8")
-  File.binwrite(asc_key_path, Base64.decode64(key_content_b64))
-
-  # The EXPORT signs manually with the imported distribution cert plus an App
-  # Store profile fetched (or created) through the ASC API. Letting xcodebuild
-  # cloud-sign the export keeps failing ("Cloud signing permission error"):
-  # cloud signing insists on a cloud-managed distribution certificate — it
-  # won't use the imported .p12 — and creating one trips the team cert cap /
-  # key permissions. sigh only needs the App Manager API key and reuses the
-  # existing cert. The ARCHIVE stays on automatic signing, which works.
   get_provisioning_profile(
     api_key: api_key,
     app_identifier: APP_IDENTIFIER,
@@ -154,10 +137,17 @@ def build_and_upload(distribute_external:, submit_to_app_store:)
   ENV["BUILD_NUMBER_OVERRIDE"] ||= meta_build_number
   ENV["RELEASE_CHANNEL_OVERRIDE"] ||= distribute_external ? "store" : "beta"
 
-  # clean: false on CI so DerivedData (KMP framework, SwiftPM builds, Swift
-  # .o/.swiftmodule) survives between runs and the cached DerivedData actually
-  # gets reused. Kotlin/Native link is the long pole — avoiding a full rebuild
-  # of ComposeApp.xcframework saves several minutes per release.
+  project_path = File.expand_path("../#{XCODEPROJ}/project.pbxproj", __dir__)
+  original_project = File.binread(project_path)
+  update_code_signing_settings(
+    path: XCODEPROJ,
+    targets: [SCHEME],
+    build_configurations: [CONFIGURATION],
+    use_automatic_signing: false,
+    team_id: team_id,
+    code_sign_identity: "Apple Distribution",
+    profile_name: app_store_profile_name,
+  )
   build_app(
     project: XCODEPROJ,
     scheme: SCHEME,
@@ -167,18 +157,7 @@ def build_and_upload(distribute_external:, submit_to_app_store:)
     output_name: OUTPUT_NAME,
     clean: false,
     silent: false,
-    xcargs: [
-      "-allowProvisioningUpdates",
-      "-authenticationKeyPath", asc_key_path,
-      "-authenticationKeyID", key_id,
-      "-authenticationKeyIssuerID", issuer_id,
-      "DEVELOPMENT_TEAM=#{team_id}",
-      "CODE_SIGN_STYLE=Automatic",
-      "CURRENT_PROJECT_VERSION=#{build_number}",
-    ].join(" "),
-    # NOTE: gym forwards xcargs to the -exportArchive invocation too (adding
-    # export_xcargs duplicates them and xcodebuild rejects repeated
-    # -authenticationKeyPath flags).
+    xcargs: "CURRENT_PROJECT_VERSION=#{build_number}",
     export_options: {
       method: "app-store",
       signingStyle: "manual",
@@ -245,7 +224,7 @@ def build_and_upload(distribute_external:, submit_to_app_store:)
 
   upload_sentry_release(marketing_version, build_number)
 ensure
-  File.delete(asc_key_path) if defined?(asc_key_path) && asc_key_path && File.exist?(asc_key_path)
+  File.binwrite(project_path, original_project) if original_project
   if defined?(metadata_path) && metadata_path && File.directory?(metadata_path)
     FileUtils.rm_rf(metadata_path)
   end
