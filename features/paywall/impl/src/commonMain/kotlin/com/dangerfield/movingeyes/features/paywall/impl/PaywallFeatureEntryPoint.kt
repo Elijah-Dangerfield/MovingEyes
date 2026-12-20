@@ -17,6 +17,7 @@ import me.tatarka.inject.annotations.Inject
 import movingeyes.libraries.resources.generated.resources.Res
 import movingeyes.libraries.resources.generated.resources.paywall_nothing_to_restore
 import movingeyes.libraries.resources.generated.resources.paywall_price_unavailable
+import movingeyes.libraries.resources.generated.resources.paywall_purchase_unconfirmed
 import movingeyes.libraries.resources.generated.resources.paywall_restored
 import movingeyes.libraries.resources.generated.resources.paywall_store_unavailable
 import movingeyes.libraries.resources.generated.resources.paywall_failed_title
@@ -117,7 +118,7 @@ private data class PurchaseError(val title: StringResource, val body: StringReso
 private fun PurchaseOutcome?.asError(): PurchaseError? = when (this) {
     is PurchaseOutcome.StoreUnavailable -> PurchaseError(
         title = Res.string.paywall_unavailable_title,
-        body = Res.string.paywall_store_unavailable,
+        body = Res.string.paywall_purchase_unconfirmed,
     )
 
     is PurchaseOutcome.Failed -> PurchaseError(

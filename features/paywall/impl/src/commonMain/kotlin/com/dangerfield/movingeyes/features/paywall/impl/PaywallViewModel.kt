@@ -6,6 +6,7 @@ import com.dangerfield.movingeyes.libraries.billing.Entitlements
 import com.dangerfield.movingeyes.libraries.billing.PurchaseOutcome
 import com.dangerfield.movingeyes.libraries.billing.RestoreOutcome
 import com.dangerfield.movingeyes.libraries.flowroutines.SEAViewModel
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import me.tatarka.inject.annotations.Inject
@@ -21,6 +22,10 @@ class PaywallViewModel(
         entitlements.product
             .onEach { takeAction(PaywallAction.ProductChanged(it)) }
             .launchIn(viewModelScope)
+        entitlements.isUnlocked
+            .filter { it }
+            .onEach { takeAction(PaywallAction.Unlocked) }
+            .launchIn(viewModelScope)
     }
 
     override suspend fun handleAction(action: PaywallAction) {
@@ -29,16 +34,15 @@ class PaywallViewModel(
                 action.updateState { it.copy(product = action.product) }
             }
 
+            PaywallAction.Unlocked -> {
+                action.updateState { it.copy(isUnlocked = true, outcome = null, restoreOutcome = null) }
+                sendEvent(PaywallEvent.Unlocked)
+            }
+
             PaywallAction.CheckPrice -> {
                 action.updateState { it.copy(isWorking = true, restoreOutcome = null) }
                 entitlements.refresh()
-                action.updateState {
-                    it.copy(
-                        isWorking = false,
-                        product = entitlements.product.value,
-                        isUnlocked = entitlements.isUnlocked.value,
-                    )
-                }
+                action.updateState { it.copy(isWorking = false, product = entitlements.product.value) }
             }
 
             PaywallAction.Purchase -> {
@@ -49,13 +53,6 @@ class PaywallViewModel(
                     else -> entitlements.purchase()
                 }
                 action.updateState { it.copy(isWorking = false, outcome = outcome) }
-
-                if (outcome is PurchaseOutcome.Unlocked) {
-                    action.updateState { it.copy(isUnlocked = true) }
-                    // A demo running when the purchase lands must not then take
-                    // the feature away.
-                    sendEvent(PaywallEvent.Unlocked)
-                }
             }
 
             PaywallAction.DismissOutcome -> {
@@ -66,11 +63,6 @@ class PaywallViewModel(
                 action.updateState { it.copy(isWorking = true, restoreOutcome = null) }
                 val outcome = entitlements.restore()
                 action.updateState { it.copy(isWorking = false, restoreOutcome = outcome) }
-
-                if (outcome is RestoreOutcome.Restored) {
-                    action.updateState { it.copy(isUnlocked = true) }
-                    sendEvent(PaywallEvent.Unlocked)
-                }
             }
         }
     }
@@ -93,6 +85,7 @@ sealed interface PaywallEvent {
 
 sealed interface PaywallAction {
     data class ProductChanged(val product: BillingProduct?) : PaywallAction
+    data object Unlocked : PaywallAction
     data object CheckPrice : PaywallAction
     data object Purchase : PaywallAction
     data object Restore : PaywallAction

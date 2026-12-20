@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import me.tatarka.inject.annotations.Inject
 import software.amazon.lastmile.kotlin.inject.anvil.AppScope
 import software.amazon.lastmile.kotlin.inject.anvil.ContributesBinding
@@ -65,6 +67,7 @@ class EntitlementsImpl(
     private val _product = MutableStateFlow<BillingProduct?>(null)
     override val product: StateFlow<BillingProduct?> = _product.asStateFlow()
 
+    private val refreshMutex = Mutex()
     private var reportedCatalogError: QueryProductsResult.Failed? = null
 
     init {
@@ -128,7 +131,7 @@ class EntitlementsImpl(
             .launchIn(appScope)
     }
 
-    override suspend fun refresh() {
+    override suspend fun refresh(): Unit = refreshMutex.withLock {
         if (billingClient.connect() != ConnectionState.Connected) {
             _product.value = null
             logger.d { "Store unreachable; keeping the cached entitlement" }
@@ -183,7 +186,7 @@ class EntitlementsImpl(
         val reason = "Catalog ${failure.category} (code=${failure.code}): ${failure.message}"
         when (failure.category) {
             CatalogError.MissingProduct, CatalogError.Configuration -> logger.e { reason }
-            CatalogError.Unsupported, CatalogError.Temporary -> logger.w { reason }
+            CatalogError.Unsupported, CatalogError.Temporary, CatalogError.Ineligible -> logger.w { reason }
         }
         logger.logEvent(
             "purchase_unavailable",

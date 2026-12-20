@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class PaywallViewModelTest : CoroutineTest() {
 
@@ -41,6 +42,18 @@ class PaywallViewModelTest : CoroutineTest() {
         assertEquals(PurchaseOutcome.StoreUnavailable, vm.state.outcome)
     }
 
+    @Test
+    fun `a deferred payment clears its dialog when the store confirms ownership`() = runUnitTest {
+        val store = FakeEntitlements()
+        val vm = PaywallViewModel(store)
+        store.product.value = store.offer
+        vm.takeAction(PaywallAction.Purchase)
+        assertEquals(PurchaseOutcome.Pending, vm.state.outcome)
+        store.isUnlocked.value = true
+        assertTrue(vm.state.isUnlocked)
+        assertNull(vm.state.outcome)
+    }
+
     private class FakeEntitlements : Entitlements {
         val offer = BillingProduct(MovingEyesProduct.UnlockEverything, "$0.99", "USD", 990_000L)
         override val product = MutableStateFlow<BillingProduct?>(null)
@@ -53,7 +66,7 @@ class PaywallViewModelTest : CoroutineTest() {
 
         override suspend fun purchase(): PurchaseOutcome {
             purchases++
-            return PurchaseOutcome.Cancelled
+            return PurchaseOutcome.Pending
         }
 
         override suspend fun restore() = RestoreOutcome.NothingToRestore

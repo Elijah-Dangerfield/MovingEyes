@@ -182,6 +182,7 @@
     <string name="paywall_done_close">Back to the scene</string>
     <string name="paywall_close">Not now</string>
     <string name="paywall_store_unavailable">Couldn’t reach the store. Try again in a moment.</string>
+    <string name="paywall_purchase_unconfirmed">The store couldn’t confirm your purchase. If you paid, tap Restore purchase.</string>
     <!--
       A failure the store did answer, as opposed to one where we could not ask.
       Kept apart from the line above on purpose: "couldn't reach the store" sends
@@ -190,7 +191,7 @@
     -->
     <string name="paywall_failed_title">That didn’t go through</string>
     <string name="paywall_failed_body">If you paid, tap Restore purchase to check your account. Otherwise, try again.</string>
-    <string name="paywall_unavailable_title">Couldn’t reach the store</string>
+    <string name="paywall_unavailable_title">Store unavailable</string>
     <!--
       A deferred payment, which is an ordinary thing to choose: cash at a shop
       or a bank transfer on Play, a parent's approval on the App Store. The

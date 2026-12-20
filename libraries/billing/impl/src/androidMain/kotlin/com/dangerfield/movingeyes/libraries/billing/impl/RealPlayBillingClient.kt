@@ -37,6 +37,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.coroutines.resume
 
 /**
@@ -66,7 +69,7 @@ internal class RealPlayBillingClient(
     private val connectionMutex = Mutex()
     private val purchaseMutex = Mutex()
     @Volatile
-    private var pendingPurchase: CompletableDeferred<Pair<BillingResult, List<Purchase>?>>? = null
+    private var pendingPurchase: CompletableDeferred<Pair<BillingResult, List<Purchase>?>?>? = null
 
     private val purchasesListener = PurchasesUpdatedListener { result, purchases ->
         pendingPurchase?.complete(result to purchases)
@@ -82,30 +85,33 @@ internal class RealPlayBillingClient(
     }
 
     override suspend fun connect(): ConnectionState = connectionMutex.withLock {
-        if (_connectionState.value == ConnectionState.Connected && billing.isReady) {
+        if (billing.isReady) {
+            _connectionState.value = ConnectionState.Connected
             return ConnectionState.Connected
         }
         _connectionState.value = ConnectionState.Connecting
-        val state = withContext(dispatchers.io) {
-            suspendCancellableCoroutine { cont ->
+        val setup = CompletableDeferred<ConnectionState>()
+        val state = withTimeoutOrNull(15.seconds) {
+            withContext(dispatchers.io) {
                 billing.startConnection(object : BillingClientStateListener {
                     override fun onBillingSetupFinished(result: BillingResult) {
-                        if (!cont.isActive) return
-                        cont.resume(
-                            if (result.responseCode == PlayBilling.BillingResponseCode.OK) {
-                                ConnectionState.Connected
-                            } else {
-                                ConnectionState.Unavailable
-                            },
-                        )
+                        if (result.responseCode == PlayBilling.BillingResponseCode.OK) {
+                            setup.complete(ConnectionState.Connected)
+                        } else {
+                            logger.w { "Play setup ${result.responseCode}: ${result.debugMessage}" }
+                            setup.complete(ConnectionState.Unavailable)
+                        }
                     }
 
                     override fun onBillingServiceDisconnected() {
                         _connectionState.value = ConnectionState.Disconnected
+                        setup.complete(ConnectionState.Disconnected)
+                        pendingPurchase?.complete(null)
                     }
                 })
             }
-        }
+            setup.await()
+        } ?: ConnectionState.Unavailable
         _connectionState.value = state
         state
     }
@@ -123,11 +129,13 @@ internal class RealPlayBillingClient(
         failed: (QueryProductsResult.Failed) -> Nothing,
     ): List<ProductDetails> {
         val (result, catalog) = Catching {
-            suspendCancellableCoroutine<Pair<BillingResult, QueryProductDetailsResult>> { cont ->
-                billing.queryProductDetailsAsync(productDetailsParams(skus)) { response, products ->
-                    cont.resume(response to products)
+            withTimeoutOrNull(15.seconds) {
+                suspendCancellableCoroutine<Pair<BillingResult, QueryProductDetailsResult>> { cont ->
+                    billing.queryProductDetailsAsync(productDetailsParams(skus)) { response, products ->
+                        cont.resume(response to products)
+                    }
                 }
-            }
+            } ?: failed(QueryProductsResult.Failed("Play product lookup timed out"))
         }.getOrElse { failed(QueryProductsResult.Failed(it.message ?: "Play product lookup failed")) }
         if (result.responseCode != PlayBilling.BillingResponseCode.OK) failed(result.catalogFailure())
         val products = catalog.productDetailsList.filter {
@@ -137,6 +145,7 @@ internal class RealPlayBillingClient(
             val status = catalog.unfetchedProductList.firstOrNull { it.productId in skus }?.statusCode
             val category = when (status) {
                 UnfetchedProduct.StatusCode.UNKNOWN -> CatalogError.Temporary
+                UnfetchedProduct.StatusCode.NO_ELIGIBLE_OFFER -> CatalogError.Ineligible
                 UnfetchedProduct.StatusCode.INVALID_PRODUCT_ID_FORMAT -> CatalogError.Configuration
                 else -> CatalogError.MissingProduct
             }
@@ -159,7 +168,7 @@ internal class RealPlayBillingClient(
     override suspend fun purchase(sku: String): PurchaseResult = purchaseMutex.withLock {
         if (!billing.isReady) return PurchaseResult.NotConnected
         val details = queryDetails(setOf(sku)) { return PurchaseResult.CatalogUnavailable(it) }.first()
-        val deferred = CompletableDeferred<Pair<BillingResult, List<Purchase>?>>()
+        val deferred = CompletableDeferred<Pair<BillingResult, List<Purchase>?>?>()
         try {
             val launch = Catching {
                 withContext(dispatchers.main) {
@@ -180,7 +189,8 @@ internal class RealPlayBillingClient(
             if (launch.responseCode != PlayBilling.BillingResponseCode.OK) {
                 return launch.toPurchaseResult(sku, purchases = null)
             }
-            val (response, purchases) = deferred.await()
+            val (response, purchases) = withTimeoutOrNull(5.minutes) { deferred.await() }
+                ?: return PurchaseResult.CheckOwnership
             response.toPurchaseResult(sku, purchases)
         } finally {
             pendingPurchase = null
