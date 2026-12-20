@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.3.0](https://github.com/Elijah-Dangerfield/MovingEyes/compare/v1.2.3...v1.3.0) (2026-12-20)
+
+
+### Features
+
+* **ios:** show a glancing eye on launch and skip it with Reduce Motion ([be25f56](https://github.com/Elijah-Dangerfield/MovingEyes/commit/be25f56096e8873b49dc9fdb72e7bd2944a61cff))
+
+
+### Bug Fixes
+
+* bound Play waits and reflect delayed payment approval on the paywall ([02e00f8](https://github.com/Elijah-Dangerfield/MovingEyes/commit/02e00f885140620e4fede078dcbc09c3925e26f1))
+* describe the nine paid eye styles accurately and wire paywall tests ([b380d0c](https://github.com/Elijah-Dangerfield/MovingEyes/commit/b380d0cad41c9e578b05771403be0b485d207999))
+* **ios:** keep the launch background black until the eye appears ([7a9dbf7](https://github.com/Elijah-Dangerfield/MovingEyes/commit/7a9dbf7874b4ce8b77318ffe0f9c93e1221636db))
+* retry missing store prices and verify Play ownership before unlocking ([925e415](https://github.com/Elijah-Dangerfield/MovingEyes/commit/925e4157273beb9f961d4f93f66c1e735ec56928))
+* update Play Billing to guard against missing purchase intents ([969c2ae](https://github.com/Elijah-Dangerfield/MovingEyes/commit/969c2ae82bb3db91b76e4232f4296ac599f6c2da))
+* use Android's SQLite driver to open scenes without libsqliteJni.so ([f725c25](https://github.com/Elijah-Dangerfield/MovingEyes/commit/f725c25e22196bd400e2b721b2834a61c8a53caa))
+* warn once per burst of root recompositions without filing duplicate errors ([55154e0](https://github.com/Elijah-Dangerfield/MovingEyes/commit/55154e0203b503e8df997668e5517b4e6bdbb2df))
+
 ## [1.2.3](https://github.com/Elijah-Dangerfield/MovingEyes/compare/v1.2.2...v1.2.3) (2026-10-29)
 
 
