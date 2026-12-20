@@ -32,5 +32,9 @@ kotlin {
             api(compose.material3AdaptiveNavigationSuite)
             api(libs.compose.backhandler)
         }
+
+        commonTest.dependencies {
+            implementation(projects.libraries.core)
+        }
     }
 }
