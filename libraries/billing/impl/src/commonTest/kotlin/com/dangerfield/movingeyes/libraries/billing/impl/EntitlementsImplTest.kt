@@ -1,6 +1,7 @@
 package com.dangerfield.movingeyes.libraries.billing.impl
 
 import com.dangerfield.movingeyes.libraries.billing.BillingClient
+import com.dangerfield.movingeyes.libraries.billing.CatalogError
 import com.dangerfield.movingeyes.libraries.billing.ConnectionState
 import com.dangerfield.movingeyes.libraries.billing.MovingEyesProduct
 import com.dangerfield.movingeyes.libraries.billing.PurchaseOutcome
@@ -170,6 +171,57 @@ class EntitlementsImplTest : CoroutineTest() {
     }
 
     @Test
+    fun `an already owned response without a receipt rechecks the account before granting`() = runUnitTest {
+        val client = FakeStore(purchase = PurchaseResult.CheckOwnership)
+        val subject = entitlements(client)
+        client.owned = QueryOwnedResult.Success(MovingEyesProduct.All, listOf(record()))
+
+        assertEquals(PurchaseOutcome.Unlocked, subject.purchase())
+        assertEquals(listOf(TestToken), client.acknowledged)
+        assertTrue(subject.isUnlocked.value)
+    }
+
+    @Test
+    fun `ownership needs a matching paid record`() = runUnitTest {
+        val client = FakeStore(purchase = PurchaseResult.CheckOwnership)
+        val subject = entitlements(client)
+        val unrelated = record().copy(sku = "other")
+        for (owned in listOf(
+            QueryOwnedResult.Success(emptySet(), emptyList()),
+            QueryOwnedResult.Success(setOf(unrelated.sku), listOf(unrelated)),
+            QueryOwnedResult.Failed("offline"),
+        )) {
+            client.owned = owned
+            assertEquals(PurchaseOutcome.StoreUnavailable, subject.purchase())
+            assertFalse(subject.isUnlocked.value)
+            assertTrue(client.acknowledged.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a failed price recheck at checkout clears the old offer until refresh`() = runUnitTest {
+        val failure = QueryProductsResult.Failed("Internal error", CatalogError.Temporary, 6)
+        val subject = entitlements(FakeStore(purchase = PurchaseResult.CatalogUnavailable(failure)))
+        assertNotNull(subject.product.value)
+        assertEquals(PurchaseOutcome.StoreUnavailable, subject.purchase())
+        assertNull(subject.product.value)
+        assertFalse(subject.isUnlocked.value)
+        subject.refresh()
+        assertNotNull(subject.product.value)
+    }
+
+    @Test
+    fun `an unsupported catalog still restores a paid purchase`() = runUnitTest {
+        val client = FakeStore(
+            products = QueryProductsResult.Failed("Unsupported", CatalogError.Unsupported, -2),
+            owned = QueryOwnedResult.Success(MovingEyesProduct.All, listOf(record())),
+        )
+        val subject = entitlements(client)
+        assertNull(subject.product.value)
+        assertTrue(subject.isUnlocked.value)
+    }
+
+    @Test
     fun `a cancelled purchase changes nothing`() = runUnitTest {
         val client = FakeStore(purchase = PurchaseResult.UserCancelled)
         val entitlements = entitlements(client, cached = false)
@@ -324,7 +376,8 @@ private class CountingStore(
 
 private class FakeStore(
     private val connection: ConnectionState = ConnectionState.Connected,
-    private val owned: QueryOwnedResult = QueryOwnedResult.Success(emptySet(), emptyList()),
+    private val products: QueryProductsResult = QueryProductsResult.Success(FakeBillingClient.DefaultCatalog),
+    var owned: QueryOwnedResult = QueryOwnedResult.Success(emptySet(), emptyList()),
     private val purchase: PurchaseResult = PurchaseResult.UserCancelled,
 ) : BillingClient {
 
@@ -336,8 +389,7 @@ private class FakeStore(
     override suspend fun connect(): ConnectionState =
         connection.also { _connectionState.value = it }
 
-    override suspend fun queryProducts(skus: Set<String>): QueryProductsResult =
-        QueryProductsResult.Success(FakeBillingClient.DefaultCatalog.filterKeys { it in skus })
+    override suspend fun queryProducts(skus: Set<String>): QueryProductsResult = products
 
     override suspend fun purchase(sku: String): PurchaseResult = purchase
 

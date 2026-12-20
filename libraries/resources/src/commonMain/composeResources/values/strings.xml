@@ -173,7 +173,8 @@
     <string name="paywall_value_reactivity">Eyes that turn toward a door opening and look at whoever came in</string>
     <string name="paywall_once">One payment, forever, on this store account. No subscription, no ads, nothing to cancel.</string>
     <string name="paywall_buy">Unlock for %1$s</string>
-    <string name="paywall_buy_no_price">Unlock everything</string>
+    <string name="paywall_buy_no_price">Check price</string>
+    <string name="paywall_price_unavailable">The store hasn’t returned a price yet.</string>
     <string name="paywall_restore">Restore purchase</string>
     <string name="paywall_working">Talking to the store…</string>
     <string name="paywall_done_title">Unlocked</string>
@@ -188,7 +189,7 @@
       and said no.
     -->
     <string name="paywall_failed_title">That didn’t go through</string>
-    <string name="paywall_failed_body">Nothing was charged. Try again, and if it keeps happening, Report a bug from Settings so I can see what the store said.</string>
+    <string name="paywall_failed_body">If you paid, tap Restore purchase to check your account. Otherwise, try again.</string>
     <string name="paywall_unavailable_title">Couldn’t reach the store</string>
     <!--
       A deferred payment, which is an ordinary thing to choose: cash at a shop
