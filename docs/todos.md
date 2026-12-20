@@ -8,8 +8,6 @@ reader redoes finished work.
 
 Created 2026-09-21.
 
----
-
 ## Answer export compliance in the plist rather than by hand
 
 **What to do.** Add to `apps/ios/iosApp/Info.plist`:
@@ -34,3 +32,13 @@ here is HTTPS through the system's own TLS, which Apple exempts under Category
 **Provenance.** Fixed in Sodogku and in the template on 2026-09-25, after
 checking every app on the account through the App Store Connect API. This one
 is prevention, not a live failure: its builds are in beta testing.
+
+## Show what happened when someone taps Restore purchase in Settings
+
+`SettingsViewModel` drops the restore result, so an empty account and a store
+error both leave Settings unchanged. Show the appropriate result for each.
+On iOS, explicit restores currently use the same local entitlement read as
+startup. Route an explicit tap through `IOSStoreKitCoordinator.restorePurchases`
+so the user can request a sync. Keep launch and foreground checks silent.
+Test the two paths separately, including a canceled sign-in and an existing
+unlock while the store is unreachable.

@@ -37,3 +37,8 @@ apps/ios/fastlane/.env.local
 
 # Scratch explanation docs written by the `explain` skill. Not repo content.
 explain-*.md
+
+orchestrate-*.md
+todo-builder-*.md
+orchestrate-*/
+handoff-*.md

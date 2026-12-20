@@ -1,113 +1,67 @@
 # Store listings
 
-Copy for both stores, plus the answers to the forms beside them. Kept here so it
-is versioned and recoverable when a listing gets edited by hand and nobody
-remembers why.
-
-## The one thing this has to say
-
-You cut the eyes out of a painting and put a screen behind it.
-
-That is the product. Everything else is detail, and the first draft buried it
-under nine hundred words about snapping and millimetres. Somebody scrolling a
-store gives you one sentence.
-
-## Watch for the rule of three
-
-The second draft was short but still read as machine-written, and the reason was
-structural rather than lexical. It kept reaching for triplets: "put a tablet
-behind a painting, cut out the eyes, and watch people notice", "a painting, a
-poster, or a sheet of cardboard", "blink, look around the room, and follow".
-
-Two things give that away. The third item is usually a payoff rather than a
-peer, so it is doing rhythm instead of work. And the rhythm arrives before the
-meaning does, which is how the short description ended up telling people to put
-the tablet in before cutting the holes. The cadence was right and the
-instruction was backwards.
-
-If a sentence has three of anything, check whether the third earns its place.
+English (US) drafts for the next release. Both store names stay the same.
+The release workflow uploads release notes separately.
 
 ## Google Play
 
-### App name (30), filled
+### App name
 
 ```
 Moving Eyes Painting
 ```
 
-Elijah renamed it from my "Halloween Eyes Decoration" on 2026-09-07. Fewer
-keywords, but it survives November, and the App Store name he picked separately
-is "Moving Eyes for Paintings". Two names for one app is fine; the stores don't
-compare them.
-
-### Short description (80), filled
+### Short description
 
 ```
-Bring your Halloween decorations to life with moving eyes!
+Hide your phone behind a Halloween portrait and watch the eyes blink.
 ```
 
-58 characters. Elijah's, and it does something mine did not: it names the
-category people are actually searching in. "Halloween decorations" is the phrase
-somebody types; "a tablet behind a painting" is the phrase somebody uses after
-they already own the app.
-
-Capitalised Halloween, which was the only edit.
-
-### Full description, filled
+### Full description
 
 ```
-Moving Eyes brings your Halloween decorations to life. All you have to do is cut
-two holes in a painting, line the eyes up with the holes, and then put this app
-behind it. It's the final touch you need to make your Halloween decorations POP.
+Cut the eyes out of a printed portrait and put your phone or tablet behind it. The portrait blinks and looks around the room.
 
-Paid users get access to more eye styles & behaviors, including eyes that react
-to sound!
+Drag each eye into place and resize it to fit the hole. Tap Play to hide the controls. Save the layout for next Halloween.
+
+Three eye styles are free. A one-time purchase adds nine more, including cat eyes and bloodshot eyes. It also lets you adjust how often the eyes blink and make them react when you clap.
 ```
-
-Elijah's, written and chosen by him. Two short paragraphs, 57 words. Everything I
-drafted before this was longer and more explanatory, and none of it was better:
-the product is one physical trick and it takes one sentence to describe.
 
 ## App Store
 
-### Name (30), filled
+### Name
 
 ```
 Moving Eyes for Paintings
 ```
 
-### Subtitle (30), filled
+### Subtitle
 
 ```
-Bring your decorations to life
+Make a portrait blink
 ```
 
-Exactly 30, which is Elijah's own short description with "Halloween" dropped;
-the store name already carries that word twice over.
-
-### Promotional text (170, editable without review), filled
+### Promotional text
 
 ```
-The final touch for your Halloween decorations. Cut two holes in a painting,
-line the eyes up with them, and let it run all night.
+Hang a family portrait by the front door this Halloween. See how long it takes someone to notice it looking around.
 ```
 
-128 characters, and mine rather than his, so worth a look. Worth swapping for
-something seasonal on 30 Oct, since this field does not need a review.
-
-### Keywords (100, comma separated, no spaces)
+### Keywords
 
 ```
-halloween,decoration,spooky,eyes,haunted,portrait,prop,creepy,party,scare,animatronic,jackolantern
+halloween,decoration,spooky,haunted,prop,creepy,party,scare,animatronic,jackolantern
 ```
 
-97 characters. No need to repeat words already in the name or subtitle; Apple
-indexes those.
+### Description
 
-### Description, filled
+```
+For Halloween, print a family photo and cut out the eyes. Put your iPhone or iPad behind the photo and watch the face blink.
 
-The Play description above, unchanged. It names no platform, so it needed no
-Apple-specific edit.
+Drag the eyes to match the holes and adjust their size. Tap Play to hide the controls. Save the layout to use it again next year.
+
+Three eye styles are free. A one-time purchase unlocks the rest, from cat eyes to bloodshot eyes. It also lets you change how the eyes move and make them react to sounds, like a knock at the door.
+```
 
 ## Review notes (App Store)
 
@@ -174,15 +128,11 @@ the violation.
 
 ### Apple privacy labels, filed
 
-Four types, each **Used for Analytics**, **not linked to the user's identity**,
-and **not used for tracking**: Device ID, Product Interaction, Crash Data,
-Performance Data. Everything else is Data Not Collected, audio included. The
+The form lists Device ID, Product Interaction, Crash Data and Performance Data
+for analytics. It marks all four as unlinked to the user and unused for tracking. Everything else is Data Not Collected, audio included. The
 product page preview reads "Data Not Linked to You".
 
-**Not published yet.** The labels are complete and the Publish button is live,
-but publishing them is Elijah's click, not mine.
-
-## Console state
+## Original console setup, September 2026
 
 **Play: App content is fully declared.** As of 2026-09-07 the dashboard shows no
 outstanding setup tasks. Privacy policy URL, Sign in details, Ads, Government
@@ -222,12 +172,6 @@ form never rendered. Registering the identifier fixed it in one step.
 - **Pricing: free, all 175 territories.** The app is free; the Pro unlock is the
   in-app product.
 
-Still to do on the Apple side:
-
-- [ ] Publish the App Privacy labels. One button, and it's yours.
-- [ ] The IAP needs a review screenshot before it can be submitted.
-- [ ] A build. Nothing here can be submitted until iOS has been run once.
-
 ## The in-app purchase
 
 One non-consumable, in both stores, and the id has to match the code exactly or
@@ -247,5 +191,4 @@ was `moving_eyes_unlock_everything` and is now `movingeyespro`. That mismatch
 would have shipped as a paywall with no price and a dead buy button, and it
 would not have shown up until a real device hit a real store.
 
-Apple's copy exists; Play's still needs creating with the same id and price.
-Apple also wants a review screenshot on the IAP itself before it will submit.
+App Store Connect listed `movingeyespro` as approved on December 20, 2026.
