@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/Elijah-Dangerfield/MovingEyes/compare/v1.3.0...v1.3.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* open Settings links reliably on iOS and link directly to the terms ([0fa82ef](https://github.com/Elijah-Dangerfield/MovingEyes/commit/0fa82ef36450aa9bc139a743ac8bf1a68d7defbe))
+
 ## [1.3.0](https://github.com/Elijah-Dangerfield/MovingEyes/compare/v1.2.3...v1.3.0) (2026-12-20)
 
 
