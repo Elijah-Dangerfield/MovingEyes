@@ -19,6 +19,14 @@ kotlin {
             implementation(projects.libraries.scene.storage)
             implementation(libs.kotlinx.serialization.json)
         }
+
+        androidMain.dependencies {
+            implementation(libs.androidx.sqlite.framework)
+        }
+
+        iosMain.dependencies {
+            implementation(libs.androidx.sqlite.bundled)
+        }
     }
 }
 

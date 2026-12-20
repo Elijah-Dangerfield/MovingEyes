@@ -1,6 +1,5 @@
 package com.dangerfield.movingeyes.libraries.storage.impl.db
 
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.dangerfield.movingeyes.libraries.flowroutines.DispatcherProvider
 import me.tatarka.inject.annotations.Inject
 import software.amazon.lastmile.kotlin.inject.anvil.AppScope
@@ -23,7 +22,6 @@ class RealAppDatabaseProvider @Inject constructor(
     override val database: AppDatabase by lazy {
         builderFactory
             .create()
-            .setDriver(BundledSQLiteDriver())
             .setQueryCoroutineContext(dispatcherProvider.io)
             .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
