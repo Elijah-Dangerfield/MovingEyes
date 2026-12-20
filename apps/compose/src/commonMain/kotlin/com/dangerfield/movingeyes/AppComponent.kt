@@ -1,6 +1,7 @@
 package com.dangerfield.movingeyes
 
 import com.dangerfield.movingeyes.libraries.core.AutoInit
+import com.dangerfield.movingeyes.libraries.device.SystemAccessibility
 import com.dangerfield.movingeyes.libraries.navigation.DeepLinkBridge
 import com.dangerfield.movingeyes.libraries.navigation.impl.DelegatingRouter
 import com.dangerfield.movingeyes.libraries.movingeyes.Telemetry
@@ -18,6 +19,7 @@ interface AppComponent {
     val appViewModel: AppViewModel  // Singleton, shared between MainActivity and App
     val delegatingRouter: DelegatingRouter
     val telemetry: Telemetry
+    val systemAccessibility: SystemAccessibility
     val shakeHandler: ShakeHandler
     val deepLinkBridge: DeepLinkBridge
 

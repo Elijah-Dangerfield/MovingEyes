@@ -25,7 +25,6 @@ import com.dangerfield.movingeyes.libraries.core.Catching
 import com.dangerfield.movingeyes.libraries.core.logOnFailure
 import com.dangerfield.movingeyes.libraries.core.BuildInfo
 import com.dangerfield.movingeyes.libraries.core.Platform
-import com.dangerfield.movingeyes.libraries.core.logging.KLog
 import com.dangerfield.movingeyes.libraries.navigation.AnimationType
 import com.dangerfield.movingeyes.libraries.navigation.FeatureEntryPoint
 import com.dangerfield.movingeyes.libraries.navigation.Route
@@ -56,7 +55,6 @@ fun App(appComponent: AppComponent) {
     val appViewModel = appComponent.appViewModel
     val floatingWindowNavigator = remember { FloatingWindowNavigator() }
     val navController = rememberNavController(floatingWindowNavigator)
-    val appRecomposeLogger = remember { KLog.withTag("AppRecompose") }
     val router = remember { appComponent.delegatingRouter }
     val dialogHostState = rememberDialogHostState()
 
@@ -94,34 +92,15 @@ fun App(appComponent: AppComponent) {
         }
     }
 
-    // 20 in 5 seconds, not 6 in 60. The old numbers called 0.1 recompositions
-    // per second "rapid", which is not a rate any renderer would notice, and
-    // the alarm reports at error level so every trip opened a Sentry issue. It
-    // fired on a real customer at 18 in a minute and cost an afternoon to chase
-    // something that turned out to be unreproducible on either platform, in
-    // every scenario including the one it was measured in.
-    //
-    // The component's own default is 40 in 2 seconds. That is too lax for a
-    // root composable, which should re-run approximately never, so this sits
-    // between the two: 4 per second sustained across 5 seconds is a real
-    // symptom, and nothing healthy reaches it.
     RecompositionCounter(
         tag = "App",
         logEvery = 1,
         rapidRecompositionThreshold = 20,
         rapidRecompositionWindow = 5.seconds,
-        onRecompose = { count ->
-            // The first pass is the initial composition, not a recomposition.
-            // Warning about it meant every launch logged "this should be rare"
-            // about the one thing that always happens.
-            if (count > 1L) appRecomposeLogger.w { "App recomposed $count times" }
-        },
         onRapidRecomposition = { info ->
-            appRecomposeLogger.e {
-                "Rapid recompositions: ${info.countInWindow} in ${info.windowMillis}ms (total=${info.totalCount})"
-            }
+            if (!BuildInfo.isDebug) return@RecompositionCounter
             showDebugSnackBar(
-                title = "Performance hiccup",
+                title = "Rapid recompositions",
                 message = "App recomposed ${info.countInWindow}× in ${info.windowMillis}ms.",
                 duration = SnackbarDuration.Long,
                 withDismissAction = true,
@@ -157,7 +136,7 @@ fun App(appComponent: AppComponent) {
                     BootLoadingScreen()
                 }
 
-                SplashGate()
+                SplashGate(appComponent)
 
                 DialogHost(
                     modifier = Modifier.matchParentSize(),
@@ -304,9 +283,11 @@ private fun AppNavigation(
  * Only renders on iOS. Android uses the native splash API instead.
  */
 @Composable
-private fun SplashGate() {
+private fun SplashGate(appComponent: AppComponent) {
     if (BuildInfo.platform != Platform.iOS) return
-    var hasShownSplash by rememberSaveable { mutableStateOf(false) }
+    var hasShownSplash by rememberSaveable {
+        mutableStateOf(appComponent.systemAccessibility.isReduceMotionEnabled)
+    }
     if (!hasShownSplash) {
         SplashOverlay(onComplete = { hasShownSplash = true })
     }
