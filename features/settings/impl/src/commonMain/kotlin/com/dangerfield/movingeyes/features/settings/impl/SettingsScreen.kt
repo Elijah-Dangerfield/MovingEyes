@@ -35,6 +35,7 @@ import movingeyes.libraries.resources.generated.resources.settings_report_bug
 import movingeyes.libraries.resources.generated.resources.settings_restore
 import movingeyes.libraries.resources.generated.resources.settings_send_feedback
 import movingeyes.libraries.resources.generated.resources.settings_support
+import movingeyes.libraries.resources.generated.resources.settings_terms
 import movingeyes.libraries.resources.generated.resources.settings_title
 import movingeyes.libraries.resources.generated.resources.settings_unlock
 import movingeyes.libraries.resources.generated.resources.settings_version
@@ -64,6 +65,7 @@ fun SettingsScreen(
     onUnlock: () -> Unit,
     onRestore: () -> Unit,
     onOpenPrivacy: () -> Unit,
+    onOpenTerms: () -> Unit,
     onOpenSupport: () -> Unit,
     onReportBug: () -> Unit,
     onSendFeedback: () -> Unit,
@@ -148,6 +150,7 @@ fun SettingsScreen(
         LinkRow(stringResource(Res.string.settings_send_feedback), onSendFeedback)
 
         LinkRow(stringResource(Res.string.settings_privacy), onOpenPrivacy)
+        LinkRow(stringResource(Res.string.settings_terms), onOpenTerms)
         LinkRow(stringResource(Res.string.settings_support), onOpenSupport)
 
         // Hidden until the provider has hydrated, which is a few milliseconds

@@ -47,6 +47,7 @@ class SettingsFeatureEntryPoint(
                 onUnlock = { router.navigate(PaywallRoute(PaywallTrigger.Settings)) },
                 onRestore = { settingsViewModel.takeAction(SettingsAction.Restore) },
                 onOpenPrivacy = { router.openWebLink(PrivacyUrl) },
+                onOpenTerms = { router.openWebLink(TermsUrl) },
                 onOpenSupport = { router.openWebLink(SupportUrl) },
                 onReportBug = { router.navigate(BugReportRoute()) },
                 onSendFeedback = { router.navigate(FeedbackRoute()) },
@@ -75,10 +76,8 @@ class SettingsFeatureEntryPoint(
     }
 
     private companion object {
-        /** Served from `pages/`; the same URLs go in both store listings. */
-        const val PrivacyUrl = "https://elijah-dangerfield.github.io/MovingEyes/privacy.html"
-
-        /** The landing page carries the contact address. */
         const val SupportUrl = "https://elijah-dangerfield.github.io/MovingEyes/"
+        const val PrivacyUrl = "${SupportUrl}privacy.html"
+        const val TermsUrl = "${SupportUrl}terms.html"
     }
 }

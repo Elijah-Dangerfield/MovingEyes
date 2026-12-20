@@ -1,0 +1,5 @@
+If the store can’t load a price, tap Check price to try again. You’ll see the price before you decide to buy.
+
+If you’re waiting for a payment to go through, the purchase screen now updates when the store confirms it.
+
+You can open the terms of service directly from Settings. On iPhone and iPad, if a link won’t open in your browser, it opens in the app.
