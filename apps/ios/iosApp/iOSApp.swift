@@ -34,6 +34,7 @@ struct iOSApp: App {
     var body: some Scene {
         WindowGroup {
             ComposeView(appComponent: iOSAppComponent)
+                .background(Color.black)
                 .ignoresSafeArea()
                 // Display mode hides both. Driven from Kotlin through
                 // `IOSDisplayHost` — see `DisplayHost` for why these two can't
@@ -54,7 +55,9 @@ struct ComposeView: UIViewControllerRepresentable {
     let appComponent: IosAppComponent
 
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController(appComponent: appComponent)
+        let controller = MainViewControllerKt.MainViewController(appComponent: appComponent)
+        controller.view.backgroundColor = .black
+        return controller
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
