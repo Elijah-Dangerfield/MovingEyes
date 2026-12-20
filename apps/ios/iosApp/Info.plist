@@ -27,6 +27,11 @@
 	<false/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>So your eyes can react to sounds in the room. Audio is analysed on your device and never recorded, saved, or sent anywhere.</string>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>processing</string>
