@@ -222,7 +222,7 @@ def build_and_upload(distribute_external:, submit_to_app_store:)
     )
   end
 
-  upload_sentry_release(marketing_version, build_number)
+  upload_sentry_release(marketing_version, ENV.fetch("BUILD_NUMBER_OVERRIDE"))
 ensure
   File.binwrite(project_path, original_project) if original_project
   if defined?(metadata_path) && metadata_path && File.directory?(metadata_path)
@@ -283,11 +283,13 @@ def upload_sentry_release(marketing_version, build_number)
   # SentryRuntimeConfig.forApp: "movingeyes@<version>+<build>") or events
   # won't attach to the release created here.
   release = "movingeyes@#{marketing_version}+#{build_number}"
-  dsym_dir = File.join(OUTPUT_DIR)
-  sh("npx @sentry/cli releases new #{release} --org #{org} --project #{project}")
-  sh("npx @sentry/cli releases set-commits #{release} --auto --org #{org} --project #{project} || true")
-  sh("npx @sentry/cli debug-files upload --org #{org} --project #{project} #{dsym_dir}")
-  sh("npx @sentry/cli releases finalize #{release} --org #{org} --project #{project}")
+  cli = ["npx", "--yes", "@sentry/cli@3.8.4"]
+  target = ["--org", org, "--project", project]
+  sh(*cli, "releases", "new", release, *target)
+  sh(*cli, "releases", "set-commits", release, "--auto", *target, error_callback: ->(output) { UI.important(output) })
+  sh(*cli, "releases", "finalize", release, *target)
+  dsym = lane_context.fetch(SharedValues::DSYM_OUTPUT_PATH)
+  sh(*cli, "debug-files", "upload", *target, dsym)
 rescue => e
-  UI.important("Sentry release upload failed: #{e.message} (non-fatal)")
+  UI.important("::warning::Sentry release upload failed: #{e.message}")
 end
