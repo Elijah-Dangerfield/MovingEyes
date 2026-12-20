@@ -167,18 +167,18 @@
       only produce refunds and one-star reviews.
     -->
     <string name="paywall_title">Unlock every eye</string>
-    <string name="paywall_live_label">This is Frantic. It’s running right now.</string>
-    <string name="paywall_value_motion">Six moods, from a slow scan to Possessed, and the blink, wander and restlessness behind each one</string>
-    <string name="paywall_value_styles">Ten more eyes: bloodshot, feline, reptile, demon, spider, doll and the rest</string>
-    <string name="paywall_value_reactivity">Eyes that turn toward a door opening and look at whoever came in</string>
-    <string name="paywall_once">One payment, forever, on this store account. No subscription, no ads, nothing to cancel.</string>
+    <string name="paywall_live_label">Frantic</string>
+    <string name="paywall_value_motion">Choose a mood or set how often the eyes blink and look around.</string>
+    <string name="paywall_value_styles">Try nine more styles, including cat eyes and bloodshot eyes.</string>
+    <string name="paywall_value_reactivity">Make the eyes react to a clap or a knock at the door.</string>
+    <string name="paywall_once">Pay once and keep all the features on this store account.</string>
     <string name="paywall_buy">Unlock for %1$s</string>
     <string name="paywall_buy_no_price">Check price</string>
     <string name="paywall_price_unavailable">The store hasn’t returned a price yet.</string>
     <string name="paywall_restore">Restore purchase</string>
     <string name="paywall_working">Talking to the store…</string>
     <string name="paywall_done_title">Unlocked</string>
-    <string name="paywall_done_body">Every style, every mood and sound reactivity are yours. Thanks.</string>
+    <string name="paywall_done_body">You can now use every eye style and mood, or turn on sound reactions.</string>
     <string name="paywall_done_close">Back to the scene</string>
     <string name="paywall_close">Not now</string>
     <string name="paywall_store_unavailable">Couldn’t reach the store. Try again in a moment.</string>

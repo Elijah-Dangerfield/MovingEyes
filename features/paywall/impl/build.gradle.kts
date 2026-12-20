@@ -28,6 +28,7 @@ kotlin {
         }
 
         commonTest.dependencies {
+            implementation(projects.libraries.billing)
             implementation(projects.libraries.flowroutines.testing)
         }
     }
