@@ -51,6 +51,7 @@ sealed interface QueryProductsResult {
 enum class CatalogError {
     Temporary,
     Unsupported,
+    Ineligible,
     MissingProduct,
     Configuration,
 }
