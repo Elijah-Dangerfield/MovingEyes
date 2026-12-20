@@ -1,84 +1,65 @@
 package com.dangerfield.movingeyes
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.style.TextAlign
-import com.dangerfield.movingeyes.libraries.core.BuildInfo
-import com.dangerfield.movingeyes.libraries.core.Platform
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import com.dangerfield.movingeyes.libraries.eyes.EyeStyles
+import com.dangerfield.movingeyes.libraries.eyes.Moods
+import com.dangerfield.movingeyes.libraries.eyes.SceneDirector
+import com.dangerfield.movingeyes.libraries.render.EyeCanvas
+import com.dangerfield.movingeyes.libraries.render.EyeSceneState
+import com.dangerfield.movingeyes.libraries.render.RenderedEye
 import com.dangerfield.movingeyes.libraries.ui.PreviewContent
-import com.dangerfield.movingeyes.libraries.ui.components.text.Text
-import com.dangerfield.movingeyes.system.AppTheme
-import movingeyes.libraries.resources.generated.resources.Res
-import movingeyes.libraries.resources.generated.resources.app_name
-import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.ui.tooling.preview.Preview
 
-private const val FadeInMillis = 450
-private const val HoldMillis = 650
-private const val FadeOutMillis = 450
+private const val FirstLookMillis = 160L
+private const val GlanceMillis = 320L
+private const val FadeOutMillis = 220
 
 @Composable
-fun SplashOverlay(
-    onComplete: () -> Unit,
-) {
-    if (BuildInfo.platform != Platform.iOS) {
-        LaunchedEffect(Unit) { onComplete() }
-        return
-    }
-
-    val alpha = remember { Animatable(0f) }
-    var hasReported by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        alpha.animateTo(1f, tween(FadeInMillis, easing = LinearEasing))
-        delay(HoldMillis.toLong())
-        alpha.animateTo(0f, tween(FadeOutMillis, easing = LinearEasing))
-        if (!hasReported) {
-            hasReported = true
-            onComplete()
-        }
-    }
-
-    SplashContent(alpha = alpha.value)
-}
-
-@Composable
-private fun SplashContent(alpha: Float) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AppTheme.colors.background.color)
-            .graphicsLayer { this.alpha = alpha },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            modifier = Modifier.fillMaxWidth(),
-            text = stringResource(Res.string.app_name),
-            typography = AppTheme.typography.Brand.B1300,
-            textAlign = TextAlign.Center,
+internal fun SplashOverlay(onComplete: () -> Unit) {
+    val eyeWidth = with(LocalDensity.current) { 136.dp.toPx() }
+    val scene = remember(eyeWidth) {
+        val gaze = SceneDirector(Moods.FreeDefault)
+        val eye = RenderedEye(
+            style = EyeStyles.HumanBasic,
+            centerX = 0.5f,
+            centerY = 0.5f,
+            sizePx = eyeWidth,
+            sceneDirector = gaze,
         )
+        EyeSceneState(eyes = listOf(eye), gaze = gaze)
     }
+    val opacity = remember { Animatable(1f) }
+
+    LaunchedEffect(scene) {
+        delay(FirstLookMillis)
+        scene.gaze.look(direction = -1f, intensity = 0.6f)
+        delay(GlanceMillis)
+        scene.gaze.look(direction = 1f, intensity = 0.8f)
+        delay(GlanceMillis)
+        opacity.animateTo(0f, tween(FadeOutMillis))
+        onComplete()
+    }
+
+    EyeCanvas(
+        state = scene,
+        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = opacity.value },
+    )
 }
 
 @Preview
 @Composable
 private fun PreviewSplashOverlay() {
     PreviewContent {
-        SplashContent(alpha = 1f)
+        SplashOverlay(onComplete = {})
     }
 }

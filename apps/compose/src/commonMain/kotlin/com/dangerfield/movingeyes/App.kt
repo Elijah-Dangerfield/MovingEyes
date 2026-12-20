@@ -157,7 +157,7 @@ fun App(appComponent: AppComponent) {
                     BootLoadingScreen()
                 }
 
-                SplashGate()
+                SplashGate(appComponent)
 
                 DialogHost(
                     modifier = Modifier.matchParentSize(),
@@ -304,9 +304,11 @@ private fun AppNavigation(
  * Only renders on iOS. Android uses the native splash API instead.
  */
 @Composable
-private fun SplashGate() {
+private fun SplashGate(appComponent: AppComponent) {
     if (BuildInfo.platform != Platform.iOS) return
-    var hasShownSplash by rememberSaveable { mutableStateOf(false) }
+    var hasShownSplash by rememberSaveable {
+        mutableStateOf(appComponent.systemAccessibility.isReduceMotionEnabled)
+    }
     if (!hasShownSplash) {
         SplashOverlay(onComplete = { hasShownSplash = true })
     }
